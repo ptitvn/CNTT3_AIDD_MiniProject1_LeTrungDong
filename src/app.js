@@ -1,7 +1,7 @@
 // Thư viện câu lạc bộ đọc sách. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
 const { readData, writeData } = require('./store');
-const { today, addDays, formatDate } = require('./dates');
+const { today, addDays, daysBetween, formatDate } = require('./dates');
 
 const USAGE = [
   'Cách dùng:',
@@ -78,12 +78,32 @@ function handleBorrow(args) {
   return { code: 0, lines: [`Đã tạo phiếu ${code}: ${book.code} cho ${reader.code}, hạn trả ${formatDate(dueDate)}`] };
 }
 
+function handleReturn(args) {
+  const rawCode = args[0] !== undefined ? String(args[0]).trim() : '';
+  if (!rawCode) {
+    return { code: 1, errors: ['Cách dùng: node src/app.js return <mã phiếu>'] };
+  }
+  const loans = readData('loans');
+  const loan = findByCode(loans, rawCode);
+  if (!loan) return { code: 1, errors: [`Không có phiếu ${rawCode}`] };
+  if (loan.return_date !== null) {
+    return { code: 1, errors: [`Phiếu ${loan.code} đã trả ngày ${formatDate(loan.return_date)}`] };
+  }
+  const currentDate = today();
+  loan.return_date = currentDate;
+  writeData('loans', loans);
+  const lateDays = daysBetween(loan.due_date, currentDate);
+  const suffix = lateDays > 0 ? ` (trễ ${lateDays} ngày)` : '';
+  return { code: 0, lines: [`Đã trả phiếu ${loan.code}: ${loan.book} của ${loan.reader}${suffix}`] };
+}
+
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
 function run(params) {
   const [cmd, ...args] = params;
   if (cmd === 'books') return handleBooks();
   if (cmd === 'borrow') return handleBorrow(args);
+  if (cmd === 'return') return handleReturn(args);
   return { code: 1, errors: USAGE };
 }
 
