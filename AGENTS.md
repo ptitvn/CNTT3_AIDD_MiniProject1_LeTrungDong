@@ -4,6 +4,7 @@
 
 - Chạy bộ test hợp đồng: `npm test`
 - Chạy thử trên bản sao dữ liệu (hôm nay 18/12/2026): `node scripts/try.js books`
+- Chạy thử tìm kiếm sách: `node scripts/try.js search mang`
 - Chạy thử nhiều lệnh nối tiếp: `node scripts/try.js borrow S03 BD05 + books`
 - Cú pháp chạy trực tiếp: `node src/app.js <lệnh> [tham số]`
 
