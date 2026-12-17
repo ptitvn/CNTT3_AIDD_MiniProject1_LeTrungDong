@@ -1,6 +1,7 @@
 // Thư viện câu lạc bộ đọc sách. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
-const { readData } = require('./store');
+const { readData, writeData } = require('./store');
+const { today, addDays, formatDate } = require('./dates');
 
 const USAGE = [
   'Cách dùng:',
@@ -9,6 +10,20 @@ const USAGE = [
   '  node src/app.js return <mã phiếu>               trả sách',
   '  node src/app.js overdue                         phiếu quá hạn chưa trả',
 ];
+
+function findByCode(list, rawCode) {
+  const target = String(rawCode || '').trim().toUpperCase();
+  return list.find(item => item.code.toUpperCase() === target) || null;
+}
+
+function nextLoanCode(loans) {
+  let max = 0;
+  for (const loan of loans) {
+    const n = Number(String(loan.code).replace(/^PM/i, ''));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return 'PM' + String(max + 1).padStart(3, '0');
+}
 
 function countAvailable(book, loans) {
   const borrowed = loans.filter(l => l.book === book.code && l.return_date === null).length;
@@ -25,11 +40,50 @@ function handleBooks() {
   return { code: 0, lines: books.map(b => formatBookLine(b, loans)) };
 }
 
+function handleBorrow(args) {
+  const rawBook = args[0] !== undefined ? String(args[0]).trim() : '';
+  const rawReader = args[1] !== undefined ? String(args[1]).trim() : '';
+  if (!rawBook || !rawReader) {
+    return { code: 1, errors: ['Cách dùng: node src/app.js borrow <mã sách> <mã bạn đọc>'] };
+  }
+  const books = readData('books');
+  const readers = readData('readers');
+  const loans = readData('loans');
+  const book = findByCode(books, rawBook);
+  if (!book) return { code: 1, errors: [`Không có sách ${rawBook}`] };
+  const reader = findByCode(readers, rawReader);
+  if (!reader) return { code: 1, errors: [`Không có bạn đọc ${rawReader}`] };
+  const currentDate = today();
+  const activeLoans = loans.filter(l => l.reader === reader.code && l.return_date === null);
+  if (activeLoans.some(l => l.due_date < currentDate)) {
+    return { code: 1, errors: [`${reader.code} có sách quá hạn, cần trả trước khi mượn`] };
+  }
+  if (activeLoans.length >= 3) {
+    return { code: 1, errors: [`${reader.code} đang mượn 3 cuốn, không mượn thêm được`] };
+  }
+  if (countAvailable(book, loans) <= 0) {
+    return { code: 1, errors: [`Sách ${book.code} đã hết bản`] };
+  }
+  const code = nextLoanCode(loans);
+  const dueDate = addDays(currentDate, 14);
+  loans.push({
+    code,
+    book: book.code,
+    reader: reader.code,
+    borrow_date: currentDate,
+    due_date: dueDate,
+    return_date: null,
+  });
+  writeData('loans', loans);
+  return { code: 0, lines: [`Đã tạo phiếu ${code}: ${book.code} cho ${reader.code}, hạn trả ${formatDate(dueDate)}`] };
+}
+
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
 function run(params) {
-  const [cmd] = params;
+  const [cmd, ...args] = params;
   if (cmd === 'books') return handleBooks();
+  if (cmd === 'borrow') return handleBorrow(args);
   return { code: 1, errors: USAGE };
 }
 
